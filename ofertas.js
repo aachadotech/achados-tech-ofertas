@@ -282,31 +282,28 @@ async function detalhar(c, token) {
       getJson(`${ENV.API}/products/${c.id}/items?limit=20`, token)
     ]);
     if (!p) return null;
-    if (ENV.TESTE && !DIAG._ficha) {
-      DIAG._ficha = { campos: Object.keys(p), buy_box_winner: p.buy_box_winner || null,
-        preco: p.price ?? null, status: p.status ?? null };
-      for (const extra of [`/products/${c.id}/items?limit=1&status=active`, `/products/${c.id}/price`, `/products/${c.id}/buy_box_winner`]) {
-        await getJson(ENV.API + extra, token);
-      }
-    }
     let novos = (itens?.results || []).filter(x => x.condition === 'new' && Number(x.price) > 0);
     // Plano B: oferta vencedora que vem na própria ficha do produto
     const bb = p.buy_box_winner;
     if (!novos.length && bb && Number(bb.price) > 0 && (!bb.condition || bb.condition === 'new')) novos = [bb];
-    if (!novos.length) return null;
+    if (!novos.length) {
+      // Sem preço na API: posta como "mais vendido", sem valor
+      return { id: c.id, nome: p.name, preco: null, preco_anterior: null, posicao: c.position,
+        imagem: p.pictures?.[0]?.url, url: `https://www.mercadolivre.com.br/p/${c.id}` };
+    }
     novos.sort((a, b) => a.price - b.price);
     const of = novos[0];
     return {
       id: c.id, nome: p.name, preco: of.price, preco_anterior: of.original_price,
       imagem: p.pictures?.[0]?.url,
-      url: `https://www.mercadolivre.com.br/p/${c.id}?pdp_filters=item_id:${of.item_id}`
+      url: `https://www.mercadolivre.com.br/p/${c.id}?pdp_filters=item_id:${of.item_id}`, posicao: c.position
     };
   }
   if (c.type === 'ITEM') {
     const it = await getJson(`${ENV.API}/items/${c.id}`, token);
     if (!it || it.condition !== 'new' || it.status !== 'active') return null;
     return {
-      id: c.id, nome: it.title, preco: it.price, preco_anterior: it.original_price,
+      id: c.id, nome: it.title, preco: it.price, preco_anterior: it.original_price, posicao: c.position,
       imagem: it.pictures?.[0]?.secure_url || it.pictures?.[0]?.url || it.thumbnail,
       url: (it.permalink || `https://produto.mercadolivre.com.br/${c.id}`).split('#')[0].split('?')[0]
     };
@@ -327,7 +324,8 @@ async function buscar(token, estado) {
   const vistos = new Set();
   for (const cat of escolhidas) {
     const hl = await getJson(`${ENV.API}/highlights/MLB/category/${cat.id}`, token);
-    const conteudo = (hl?.content || []).slice(0, CONFIG.PRODUTOS_POR_CATEGORIA);
+    const conteudo = (hl?.content || []).slice(0, CONFIG.PRODUTOS_POR_CATEGORIA)
+      .map((c, i) => ({ ...c, position: Number(c.position) || i + 1 }));
     const detalhes = await emParalelo(conteudo, CONFIG.REQUISICOES_SIMULTANEAS, c => detalhar(c, token));
 
     for (const p of detalhes) {
@@ -335,9 +333,9 @@ async function buscar(token, estado) {
       if (vistos.has(p.id) || bloqueado(p.nome)) continue;
       if (cat.exigir && !cat.exigir.test(p.nome)) continue;
       vistos.add(p.id);
-      const atual = Number(p.preco);
+      const atual = p.preco == null ? null : Number(p.preco);
       let anterior = Number(p.preco_anterior);
-      if (!(anterior > atual) || anterior > atual * 5) anterior = null;
+      if (atual == null || !(anterior > atual) || anterior > atual * 5) anterior = null;
       const desconto = anterior ? Math.round(((anterior - atual) / anterior) * 100) : 0;
       produtos.push({ ...p, preco: atual, preco_anterior: anterior, desconto, categoria: cat.nome, gpu: cat === PLACAS_DE_VIDEO,
         imagem: imagemJpg(p.imagem) });
@@ -372,7 +370,7 @@ function selecionar(produtos, estado) {
     else reservas.push(p);
   }
   promocoes.sort((a, b) => b.desconto - a.desconto);
-  reservas.sort((a, b) => b.desconto - a.desconto);
+  reservas.sort((a, b) => (b.desconto - a.desconto) || ((a.posicao || 99) - (b.posicao || 99)));
   // Filas: promoções primeiro (maior desconto), depois "preço ótimo"
   const gpus = [...promocoes.filter(p => p.gpu).map(p => ({ ...p, tipo: 'promocao' })),
                 ...reservas.filter(p => p.gpu).map(p => ({ ...p, tipo: 'preco_otimo' }))];
@@ -419,7 +417,11 @@ function linkAfiliado(url) {
 
 function legenda(p) {
   const linhas = [`🔥 <b>${html(nomeCurto(p.nome))}</b>`, ''];
-  if (p.tipo === 'promocao' && p.preco_anterior) {
+  if (p.preco == null) {
+    linhas.push(`🏆 Top ${p.posicao || 10} mais vendidos em ${html(p.categoria)} hoje`);
+    linhas.push('💥 Super oferta abaixo 👇');
+    linhas.push('');
+  } else if (p.tipo === 'promocao' && p.preco_anterior) {
     linhas.push(`✅ <s>De ${brl(p.preco_anterior)}</s> → <b>Por ${brl(p.preco)}</b>`);
     linhas.push(`🔻 ${p.desconto}% OFF`);
   } else {
@@ -473,35 +475,11 @@ async function postar(p) {
   const escolhidos = selecionar(produtos, estado);
   console.log(`${produtos.length} produtos válidos, ${escolhidos.length} escolhidos.`);
   if (!produtos.length || ENV.TESTE) console.log('Diagnóstico da API: ' + JSON.stringify(DIAG));
-  if (ENV.TESTE && process.env.SONDAR === '1') {
-    const sondas = [
-      ENV.API + '/sites/MLB/search?q=placa%20de%20video&limit=2',
-      ENV.API + '/sites/MLB/search?category=MLB1658&limit=2',
-      ENV.API + '/products/search?status=active&site_id=MLB&q=rtx%205060',
-      'https://www.mercadolivre.com.br/ofertas',
-      'https://lista.mercadolivre.com.br/placa-de-video'
-    ];
-    for (const u of sondas) {
-      try {
-        const r = await fetch(u, { headers: u.startsWith(ENV.API) ? { Authorization: 'Bearer ' + token } :
-          { 'accept-language': 'pt-BR' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
-        const t = await r.text();
-        if (u.includes('/products/search')) {
-          try {
-            const j = JSON.parse(t); const r0 = (j.results || [])[0] || {};
-            console.log('SONDA campos_busca=' + JSON.stringify(Object.keys(r0)) + ' bbw=' + JSON.stringify(r0.buy_box_winner || null).slice(0, 300));
-          } catch (e) {}
-        }
-        console.log(`SONDA ${r.status} ${u.replace(ENV.API, '')} tam=${t.length} loc=${r.headers.get('location') || ''} ` +
-          `precos=${(t.match(/andes-money-amount__fraction/g) || []).length} cards=${(t.match(/poly-card/g) || []).length} ` +
-          `inicio=${t.slice(0, 120).replace(/\s+/g, ' ')}`);
-      } catch (e) { console.log('SONDA erro ' + u + ' ' + e.message); }
-    }
-  }
 
   let enviados = 0;
   for (const p of escolhidos) {
-    const resumo = `${p.tipo === 'promocao' ? p.desconto + '% OFF' : 'preço ótimo'} | ${brl(p.preco)} | ${nomeCurto(p.nome)} (${p.id})`;
+    const resumo = `${p.preco == null ? 'sem preço, top ' + p.posicao : p.tipo === 'promocao' ? p.desconto + '% OFF' : 'preço ótimo'} | ` +
+      `${p.preco == null ? '-' : brl(p.preco)} | ${nomeCurto(p.nome)} (${p.id})`;
     if (ENV.TESTE) {
       console.log('[TESTE, não postado] ' + resumo);
       continue;
