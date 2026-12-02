@@ -418,8 +418,29 @@ function linkAfiliado(url) {
 function legenda(p) {
   const linhas = [`🔥 <b>${html(nomeCurto(p.nome))}</b>`, ''];
   if (p.preco == null) {
-    linhas.push(`🏆 Top ${p.posicao || 10} mais vendidos em ${html(p.categoria)} hoje`);
-    linhas.push('💥 Super oferta abaixo 👇');
+    const cat = html(p.categoria);
+    const n = p.posicao || 10;
+    const ganchos = [
+      `🏆 Top ${n} mais vendidos em ${cat} hoje`,
+      `📈 Entre os mais vendidos de ${cat} no Mercado Livre`,
+      `🚀 Em alta em ${cat} agora`,
+      `⭐ Queridinho da galera em ${cat}`,
+      `👀 Um dos mais procurados em ${cat}`,
+      `🎮 Achado da semana em ${cat}`
+    ];
+    if (n === 1) ganchos.push(`🥇 Nº 1 em vendas em ${cat} hoje`, `👑 O mais vendido de ${cat} agora`);
+    else if (n <= 3) ganchos.push(`🥇 Top 3 em vendas em ${cat}`);
+    const chamadas = [
+      '💥 Super oferta abaixo 👇',
+      '🛍️ Garanta o seu no link 👇',
+      '🎯 Confira no link abaixo 👇',
+      '💸 Vale a pena conferir 👇',
+      '🔎 Veja os detalhes no link 👇',
+      '⚡ Corre conferir 👇'
+    ];
+    const sortear = lista => lista[Math.floor(Math.random() * lista.length)];
+    linhas.push(sortear(ganchos));
+    linhas.push(sortear(chamadas));
     linhas.push('');
   } else if (p.tipo === 'promocao' && p.preco_anterior) {
     linhas.push(`✅ <s>De ${brl(p.preco_anterior)}</s> → <b>Por ${brl(p.preco)}</b>`);
