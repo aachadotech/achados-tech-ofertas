@@ -1,6 +1,6 @@
 name: Ofertas Mercado Livre
 
-# Cada execução fica ligada ~5h40 postando a cada 10 minutos (alinhado no relógio).
+# Cada execução fica ligada ~5h40 postando a cada 30 minutos (alinhado no relógio).
 # A agenda abaixo só serve para "passar o bastão": a cada 3 h o GitHub enfileira
 # uma nova execução, que começa assim que a atual termina. Assim os atrasos da
 # agenda do GitHub não deixam o canal parado.
@@ -50,7 +50,7 @@ jobs:
             exit 1
           fi
 
-      - name: Postar ofertas a cada 10 minutos
+      - name: Postar ofertas a cada 30 minutos
         env:
           ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
           ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
@@ -62,7 +62,7 @@ jobs:
           ESTADO_SENHA: ${{ secrets.ESTADO_SENHA }}
           MODO_TESTE: ${{ github.event_name == 'workflow_dispatch' && inputs.teste || 'false' }}
           GH_TOKEN: ${{ github.token }}
-          INTERVALO_MIN: 10
+          INTERVALO_MIN: 30
           DURACAO_MIN: 340
         run: |
           salvar_estado() {
