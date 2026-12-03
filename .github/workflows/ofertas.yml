@@ -63,7 +63,7 @@ jobs:
           MODO_TESTE: ${{ github.event_name == 'workflow_dispatch' && inputs.teste || 'false' }}
           GH_TOKEN: ${{ github.token }}
           INTERVALO_MIN: 30
-          DURACAO_MIN: 340
+          DURACAO_MIN: 315
         run: |
           salvar_estado() {
             [ -f estado.enc ] || return 0
