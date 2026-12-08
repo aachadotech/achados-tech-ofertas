@@ -26,7 +26,7 @@ const CONFIG = {
   PLACA_A_CADA: 3,           // 1 placa de vídeo a cada N posts enviados
   DESCONTO_MINIMO: 10,       // % mínimo para contar como promoção
   LIMITE_POSTS: 3,           // posts por execução
-  DIAS_SEM_REPETIR: 7,       // não repete o mesmo produto por X dias...
+  DIAS_SEM_REPETIR: 3,       // não repete o mesmo produto por X dias...
   QUEDA_PARA_REPOSTAR: 5,    // ...a menos que o preço caia X% ou mais
   DIAS_DE_HISTORICO: 30,
   TAMANHO_MAX_NOME: 45,
